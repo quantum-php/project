@@ -7,6 +7,9 @@
         stderr="true"
         stopOnFailure="false"
 >
+    <php>
+        <env name="APP_ENV" value="testing" force="true"/>
+    </php>
     <testsuites>
         <testsuite name="Feature">
             <directory>./tests/Feature</directory>

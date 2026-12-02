@@ -2,9 +2,8 @@
 
 declare(strict_types=1);
 
-use Rector\TypeDeclaration\Rector\StmtsAwareInterface\DeclareStrictTypesRector;
+use Rector\TypeDeclaration\Rector\StmtsAwareInterface\SafeDeclareStrictTypesRector;
 use Rector\Php80\Rector\Class_\ClassPropertyAssignToConstructorPromotionRector;
-use Rector\Set\ValueObject\LevelSetList;
 use Rector\Set\ValueObject\SetList;
 use Rector\Config\RectorConfig;
 
@@ -18,11 +17,16 @@ return RectorConfig::configure()
     ->withSkip([
         __DIR__ . '/modules',
         ClassPropertyAssignToConstructorPromotionRector::class,
+        SafeDeclareStrictTypesRector::class => [
+            __DIR__ . '/public/index.php',
+            __DIR__ . '/shared/config/*',
+            __DIR__ . '/shared/resources/*',
+        ],
     ])
+    ->withPhpSets()
     ->withSets([
-        LevelSetList::UP_TO_PHP_82,
         SetList::TYPE_DECLARATION,
     ])
     ->withRules([
-        DeclareStrictTypesRector::class,
+        SafeDeclareStrictTypesRector::class,
     ]);

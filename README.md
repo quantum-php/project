@@ -45,6 +45,17 @@ composer create-project quantum/project [your-project-name]
 ```bash
 php qt serve
 ```
+
+<h3>3. Choose the environment (optional)</h3>
+
+Without `APP_ENV`, the project runs as `production` and loads `.env`. To load `.env.<name>`, such as `.env.staging`, set `APP_ENV` in the web server, the container or the shell, or pass `--env` to a `php qt` command:
+
+```bash
+APP_ENV=staging php qt serve
+php qt serve --env=staging
+```
+
+See [Environment](https://quantumphp.io/v3.0/advanced-features/environment) in the documentation.
 <br/>
 
 <h2>Quick Demo</h2>
