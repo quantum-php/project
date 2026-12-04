@@ -23,7 +23,6 @@ use Quantum\Model\ModelCollection;
 use Quantum\Storage\UploadedFile;
 use Gumlet\ImageResizeException;
 use Quantum\Service\Service;
-use Quantum\Model\DbModel;
 use ReflectionException;
 use Shared\DTOs\PostDTO;
 use Shared\Models\User;
@@ -35,10 +34,7 @@ use Shared\Models\Post;
  */
 class PostService extends Service
 {
-    /**
-     * @var DbModel
-     */
-    private $model;
+    private readonly Post $model;
 
     /**
      * @var PostTransformer
