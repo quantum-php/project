@@ -25,10 +25,7 @@ use Shared\Models\User;
  */
 class CommentService extends Service
 {
-    /**
-     * @var Comment
-     */
-    private $model;
+    private readonly Comment $model;
     private readonly CommentTransformer $transformer;
 
     /**
