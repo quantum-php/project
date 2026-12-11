@@ -9,6 +9,7 @@ use Quantum\Module\ModuleManager;
 use Quantum\Router\MatchedRoute;
 use Shared\Services\PostService;
 use Shared\Services\AuthService;
+use Quantum\App\Enums\AppType;
 use Shared\DTOs\CommentDTO;
 use Quantum\Hasher\Hasher;
 use Shared\DTOs\PostDTO;
@@ -34,7 +35,7 @@ function removeEnvFile()
     }
 }
 
-function createApp(string $type, string $baseDir): App
+function createApp(AppType $type, string $baseDir): App
 {
     AppFactory::destroy($type);
     return AppFactory::create($type, $baseDir);
