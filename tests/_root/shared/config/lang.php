@@ -10,7 +10,6 @@ return [
     'supported' => ['en', 'ru', 'am'],
     'default_locale' => 'en',
     'file' => [],
-    'url_segment' => 1,
     'deepl' => [
         'use_source_catalog' => true,
         'auth_key' => '',
