@@ -15,6 +15,7 @@ class Create_table_users_1669639740 extends Migration
         $table->addColumn('role', 'varchar', 255);
         $table->addColumn('email', 'varchar', 255);
         $table->addColumn('password', 'varchar', 255);
+        $table->addColumn('image', 'varchar', 255)->nullable();
         $table->addColumn('activation_token', 'varchar', 255)->nullable();
         $table->addColumn('remember_token', 'varchar', 255)->nullable();
         $table->addColumn('access_token', 'varchar', 255)->nullable();
@@ -23,6 +24,8 @@ class Create_table_users_1669639740 extends Migration
         $table->addColumn('otp', 'integer')->nullable();
         $table->addColumn('otp_token', 'varchar', 255)->nullable();
         $table->addColumn('otp_expires', 'timestamp')->nullable();
+        $table->addColumn('created_at', 'timestamp');
+        $table->addColumn('updated_at', 'timestamp');
     }
 
     public function down(?TableFactory $tableFactory): void
