@@ -13,7 +13,9 @@ class Create_table_comments_1698145440 extends Migration
         $table->addColumn('post_uuid', 'char', 36)->index();
         $table->addColumn('user_uuid', 'char', 36)->index();
         $table->addColumn('content', 'text');
-        $table->addColumn('created_at', 'timestamp');
+        $table->addColumn('created_at', 'timestamp')->nullable();
+        $table->addColumn('updated_at', 'timestamp')->nullable();
+        $table->addColumn('deleted_at', 'timestamp')->nullable();
     }
 
     public function down(?TableFactory $tableFactory): void
