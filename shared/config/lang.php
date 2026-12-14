@@ -9,7 +9,6 @@ return [
     'default' => 'file',
     'supported' => ['en', 'es'],
     'default_locale' => 'en',
-    'url_segment' => 1,
     'file' => [],
     'deepl' => [
         'use_source_catalog' => true,

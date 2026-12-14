@@ -25,35 +25,22 @@ function url_with_lang(string $lang): string
         $lang = config()->get('lang.default_locale');
     }
 
-    if (trim(route_uri()) == '/') {
-        return base_url(true) . '/' . $lang;
+    $uri = (string) route_uri();
+
+    $langPosition = array_search('@lang', explode('/', str_replace('?', '', trim((string) current_route(), '/'))), true);
+
+    if ($langPosition === false) {
+        return base_url() . $uri;
     }
 
-    if (preg_match('/' . preg_quote(current_lang(), '/') . '/', route_uri())) {
-        return base_url() . preg_replace('/' . preg_quote(current_lang(), '/') . '/', (string) $lang, route_uri(), 1);
-    }
+    $path = strtok($uri, '?');
+    $query = substr($uri, strlen($path));
 
-    $url = base_url(true);
+    $segments = array_filter(explode('/', $path), fn (string $segment): bool => $segment !== '');
 
-    $langSegmentIndex = config()->get('lang.url_segment');
+    array_splice($segments, $langPosition, route_token('lang') === null ? 0 : 1, [$lang]);
 
-    $uri = '';
-
-    if (!empty(route_prefix()) && $langSegmentIndex == 1) {
-        $langSegmentIndex += 1;
-
-        $uri = preg_replace('/' . preg_quote(route_prefix(), '/') . '/', '', route_uri(), 1);
-    }
-
-    $segments = explode('/', $uri);
-
-    foreach ($segments as $index => $segment) {
-        if (!empty($segment)) {
-            $url .= '/' . ($index == $langSegmentIndex ? $lang : $segment);
-        }
-    }
-
-    return $url;
+    return base_url() . '/' . implode('/', $segments) . $query;
 }
 
 /**
