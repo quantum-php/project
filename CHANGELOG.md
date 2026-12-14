@@ -15,6 +15,7 @@ The format is based on Keep a Changelog and this project adheres to Semantic Ver
 - The tests run on PHPUnit `^11.5` (it was `^9.0`) and Mockery `^1.6` (development dependencies). `phpunit.xml` drops the `verbose` attribute, which PHPUnit 11 no longer accepts, and names `shared` as the source for code coverage, which PHPUnit 11 requires for `composer test`, the tests use the `#[DataProvider]` attribute instead of the `@dataProvider` doc comment, and the feature tests tear down the app they boot in `setUp()`, together with the framework's error and exception handlers (#220).
 
 ### Fixed
+- `url_with_lang()`, which builds the links of the language switcher, finds the language by the `@lang` token of the current route. On a page without a language in its URL, such as `/posts`, it linked to the home page; it now links to `/es/posts`. It also no longer replaces the language inside another word of the URL, such as `/comments`, and keeps the query string on every page. On a route without `@lang` it returns the URL of the page unchanged, so write `@lang?` instead of `[:alpha:2]?` in the routes of your modules (#231)
 - The `posts` migration creates its table on MySQL again: `posts.user_uuid` was a `varchar` without a length, which MySQL refuses. It is now `char(36)`, like `users.uuid` and `comments.user_uuid` (#229).
 
 ## [3.1.2] - 2026-11-19
