@@ -60,7 +60,7 @@ class CommentService extends Service
                 ['users.image' => 'image'],
                 ['users.uuid' => 'user_directory']
             )
-            ->orderBy('created_at', 'asc')
+            ->orderBy('comments.created_at', 'asc')
             ->get();
     }
 

@@ -17,6 +17,7 @@ The format is based on Keep a Changelog and this project adheres to Semantic Ver
 
 ### Fixed
 - The demo's users, posts and comments can be saved and read on MySQL and SQLite: the migrations create the columns the models use, `users.image`, `users.created_at`, `users.updated_at`, `posts.created_at`, `posts.deleted_at`, `comments.updated_at` and `comments.deleted_at`, and `posts.image` allows `NULL`, for a post without an image. An application that has already run these migrations adds the columns in a migration of its own (#234)
+- The post list, the search, the post page and the comments load on MySQL and SQLite: `PostService` and `CommentService` name the table of `image`, `updated_at` and `created_at`, which `users` has too (#234)
 - `url_with_lang()`, which builds the links of the language switcher, finds the language by the `@lang` token of the current route. On a page without a language in its URL, such as `/posts`, it linked to the home page; it now links to `/es/posts`. It also no longer replaces the language inside another word of the URL, such as `/comments`, and keeps the query string on every page. On a route without `@lang` it returns the URL of the page unchanged, so write `@lang?` instead of `[:alpha:2]?` in the routes of your modules (#231)
 - The `posts` migration creates its table on MySQL again: `posts.user_uuid` was a `varchar` without a length, which MySQL refuses. It is now `char(36)`, like `users.uuid` and `comments.user_uuid` (#229).
 
