@@ -14,8 +14,8 @@ class Create_table_posts_1669639752 extends Migration
         $table->addColumn('title', 'varchar', 255);
         $table->addColumn('content', 'text');
         $table->addColumn('image', 'varchar', 255)->nullable();
-        $table->addColumn('created_at', 'timestamp');
-        $table->addColumn('updated_at', 'timestamp');
+        $table->addColumn('created_at', 'timestamp')->nullable();
+        $table->addColumn('updated_at', 'timestamp')->nullable();
         $table->addColumn('deleted_at', 'timestamp')->nullable();
     }
 

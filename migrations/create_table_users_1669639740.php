@@ -24,8 +24,8 @@ class Create_table_users_1669639740 extends Migration
         $table->addColumn('otp', 'integer')->nullable();
         $table->addColumn('otp_token', 'varchar', 255)->nullable();
         $table->addColumn('otp_expires', 'timestamp')->nullable();
-        $table->addColumn('created_at', 'timestamp');
-        $table->addColumn('updated_at', 'timestamp');
+        $table->addColumn('created_at', 'timestamp')->nullable();
+        $table->addColumn('updated_at', 'timestamp')->nullable();
     }
 
     public function down(?TableFactory $tableFactory): void
