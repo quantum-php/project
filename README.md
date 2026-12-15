@@ -67,4 +67,5 @@ See [Environment](https://quantumphp.io/v3.0/advanced-features/environment) in t
 <h3>Learn More</h3>
 
 - [Website](https://quantumphp.io/)
+- [Discord](https://discord.gg/hNQEHhyYGZ)
 - [Blog](https://medium.com/@softberg)
