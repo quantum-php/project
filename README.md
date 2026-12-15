@@ -68,4 +68,9 @@ See [Environment](https://quantumphp.io/v3.0/advanced-features/environment) in t
 
 - [Website](https://quantumphp.io/)
 - [Discord](https://discord.gg/hNQEHhyYGZ)
+- [X](https://x.com/quantumphp)
+- [Bluesky](https://bsky.app/profile/quantumphp.io)
+- [Mastodon (phpc.social)](https://phpc.social/@quantumphp)
+- [Reddit](https://www.reddit.com/r/quantumphp/)
+- [daily.dev](https://daily.dev/squads/quantumphp)
 - [Blog](https://medium.com/@softberg)
