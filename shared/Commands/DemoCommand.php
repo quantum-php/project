@@ -311,7 +311,7 @@ class DemoCommand extends CliCommand
      */
     private function rerunMigrations(): void
     {
-        $this->runCommandInternally(self::COMMANDS['migrate'], ['direction' => 'down']);
+        $this->runCommandInternally(self::COMMANDS['migrate'], ['direction' => 'down', '--yes' => true]);
         $this->runCommandInternally(self::COMMANDS['migrate'], ['direction' => 'up']);
     }
 

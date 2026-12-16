@@ -5,6 +5,7 @@ namespace Quantum\Tests\Unit\shared\Commands;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputArgument;
+use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\NullOutput;
 use Quantum\Database\Adapters\Idiorm\IdiormDbal;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -48,7 +49,8 @@ class DemoCommandRunningCleanup extends DemoCommand
 }
 
 /**
- * Stands in for migration:migrate: records each direction, and fails when asked to
+ * Stands in for migration:migrate: records each direction, and fails when asked to;
+ * like the real command, it does not migrate down without --yes
  */
 class MigrateCommandRecorder extends Command
 {
@@ -69,11 +71,18 @@ class MigrateCommandRecorder extends Command
     protected function configure(): void
     {
         $this->addArgument('direction', InputArgument::REQUIRED);
+        $this->addOption('yes', 'y', InputOption::VALUE_NONE);
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $this->directions[] = $input->getArgument('direction');
+
+        if ($input->getArgument('direction') === 'down' && !$input->getOption('yes')) {
+            $output->writeln('Migrating down needs --yes, the question cannot be answered');
+
+            return Command::FAILURE;
+        }
 
         if ($this->status !== Command::SUCCESS) {
             $output->writeln('Migration failed');
