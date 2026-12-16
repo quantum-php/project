@@ -56,7 +56,6 @@
             "php qt core:env",
             "php qt core:key --length=64",
             "php qt install:demo --yes",
-            "php qt install:openapi Api",
             "php qt install:debugbar",
             "php qt core:version"
         ],

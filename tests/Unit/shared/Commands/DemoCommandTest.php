@@ -146,7 +146,7 @@ class DemoCommandTest extends TestCase
 
         $this->runCommand($command, ['--yes' => true]);
 
-        $this->assertSame(['Creating Web module from DemoWebSingle'], $this->moduleSteps($command));
+        $this->assertSame(['Creating Web module from DemoWebSingle'], $this->platformSteps($command));
     }
 
     /**
@@ -160,7 +160,7 @@ class DemoCommandTest extends TestCase
 
         $this->runCommand($command, ['--yes' => true] + $options);
 
-        $this->assertSame($expected, $this->moduleSteps($command));
+        $this->assertSame($expected, $this->platformSteps($command));
     }
 
     /**
@@ -168,21 +168,20 @@ class DemoCommandTest extends TestCase
      */
     public static function validChoicesProvider(): array
     {
-        $api = 'Creating Api module from DemoApiSingle';
-        $web = 'Creating Web module from DemoWebSingle';
-        $both = 'Creating Api module from DemoApiSingle, Web module from DemoWebSingle';
+        $api = ['Creating Api module from DemoApiSingle', 'Generating OpenAPI docs for Api'];
+        $web = ['Creating Web module from DemoWebSingle'];
 
         return [
-            'web' => [['--platform' => 'web'], [$web]],
-            'api' => [['--platform' => 'api'], [$api]],
-            'web and api' => [['--platform' => 'web,api'], [$both]],
-            'api and web' => [['--platform' => 'api,web'], [$both]],
-            'spaces around names' => [['--platform' => ' web , api '], [$both]],
-            'single profile' => [['--profile' => 'single'], [$web]],
+            'web' => [['--platform' => 'web'], $web],
+            'api' => [['--platform' => 'api'], $api],
+            'web and api' => [['--platform' => 'web,api'], [...$api, ...$web]],
+            'api and web' => [['--platform' => 'api,web'], [...$api, ...$web]],
+            'spaces around names' => [['--platform' => ' web , api '], [...$api, ...$web]],
+            'single profile' => [['--profile' => 'single'], $web],
             'multi profile' => [['--profile' => 'multi'], ['Creating Web module from DemoWebMulti']],
             'web and api, multi' => [
                 ['--platform' => 'web,api', '--profile' => 'multi'],
-                ['Creating Api module from DemoApiMulti, Web module from DemoWebMulti'],
+                ['Creating Api module from DemoApiMulti', 'Generating OpenAPI docs for Api', 'Creating Web module from DemoWebMulti'],
             ],
         ];
     }
@@ -255,7 +254,7 @@ class DemoCommandTest extends TestCase
             'capitalized platform' => [['--platform' => 'Web'], 'Unknown platform `Web`: use web or api'],
             'upper case platform' => [['--platform' => 'API'], 'Unknown platform `API`: use web or api'],
             'repeated platform' => [['--platform' => 'web,web'], 'Platform `web` is listed twice'],
-            'empty profile' => [['--profile' => ''], 'No profile given: use single or multi'],
+            'empty profile' => [['--profile' => ''], 'Unknown profile ``: use single or multi'],
             'capitalized profile' => [['--profile' => 'Multi'], 'Unknown profile `Multi`: use single or multi'],
             'unknown profile' => [['--profile' => 'many'], 'Unknown profile `many`: use single or multi'],
         ];
@@ -285,12 +284,12 @@ class DemoCommandTest extends TestCase
     }
 
     /**
-     * The module step of the recorded steps
+     * The platform steps of the recorded steps: the ones before the cleanup
      * @return array<int, string>
      */
-    private function moduleSteps(DemoCommandRecordingSteps $command): array
+    private function platformSteps(DemoCommandRecordingSteps $command): array
     {
-        return array_values(array_filter($command->messages, fn (string $message): bool => str_starts_with($message, 'Creating ')));
+        return array_slice($command->messages, 0, (int) array_search('Cleaning up uploads & rebuilding database', $command->messages, true));
     }
 
     private function application(DemoCommand $command): Application

@@ -24,9 +24,13 @@ use Shared\DemoProfiles\MultiAuthorProfile;
 use Quantum\App\Exceptions\BaseException;
 use Quantum\Di\Exceptions\DiException;
 use Symfony\Component\Process\Process;
+use Shared\DemoPlatforms\DemoPlatform;
+use Shared\DemoPlatforms\ApiPlatform;
+use Shared\DemoPlatforms\WebPlatform;
 use Shared\DemoProfiles\DemoProfile;
 use Quantum\Console\CliCommand;
 use Shared\Seeders\SeedContext;
+use InvalidArgumentException;
 use ReflectionException;
 use RuntimeException;
 use ErrorException;
@@ -78,11 +82,11 @@ class DemoCommand extends CliCommand
     ];
 
     /**
-     * The module of each platform and its template, without the profile, in the order they are created
+     * The class of each platform, in the order their steps run
      */
     private const PLATFORMS = [
-        'api' => ['module' => 'Api', 'template' => 'DemoApi', 'assets' => false],
-        'web' => ['module' => 'Web', 'template' => 'DemoWeb', 'assets' => true],
+        'api' => ApiPlatform::class,
+        'web' => WebPlatform::class,
     ];
 
     /**
@@ -94,8 +98,8 @@ class DemoCommand extends CliCommand
     ];
 
     /**
-     * The platforms chosen with --platform
-     * @var array<int, string>
+     * The platforms chosen with --platform, in the order of PLATFORMS
+     * @var array<int, DemoPlatform>
      */
     private array $platforms = [];
 
@@ -112,7 +116,6 @@ class DemoCommand extends CliCommand
         'user_delete' => 'user:delete',
         'post_delete' => 'post:delete',
         'comment_delete' => 'comment:delete',
-        'module_generate' => 'module:generate',
     ];
 
     /**
@@ -128,7 +131,11 @@ class DemoCommand extends CliCommand
      */
     public function exec(): void
     {
-        if (!$this->resolveChoices()) {
+        try {
+            $this->platforms = $this->resolvePlatforms();
+            $this->profile = $this->resolveProfile();
+        } catch (InvalidArgumentException $e) {
+            $this->error($e->getMessage());
             return;
         }
 
@@ -159,98 +166,88 @@ class DemoCommand extends CliCommand
      */
     protected function getSteps(): array
     {
-        $modules = $this->chosenModules();
-
-        $modulesMessage = 'Creating ' . implode(', ', array_map(
-            fn (array $module): string => $module['module'] . ' module from ' . $module['template'],
-            $modules
-        ));
-
         return [
-            [
-                'message' => $modulesMessage,
-                'action' => fn () => $this->createModules($modules),
-            ],
+            ...$this->platformSteps(),
             [
                 'message' => 'Cleaning up uploads & rebuilding database',
                 'action' => $this->resetDatabase(...),
             ],
-            ...$this->profile->steps(new SeedContext()),
+            ...$this->profileSteps(),
         ];
     }
 
     /**
-     * The modules of the chosen platforms, with the templates of the chosen profile, in the order they are created
-     * @return array<int, array{module: string, template: string, assets: bool}>
+     * The steps of the chosen platforms, in their order
+     * @return array<int, array{message: string, action: callable}>
      */
-    private function chosenModules(): array
+    private function platformSteps(): array
     {
-        $modules = [];
+        $steps = [];
 
-        foreach (self::PLATFORMS as $platform => $demo) {
-            if (in_array($platform, $this->platforms, true)) {
-                $modules[] = [
-                    'module' => $demo['module'],
-                    'template' => $demo['template'] . $this->profile->templateSuffix(),
-                    'assets' => $demo['assets'],
-                ];
-            }
+        foreach ($this->platforms as $platform) {
+            $steps = [...$steps, ...$platform->steps($this->profile->templateSuffix(), $this->runCommandExternally(...))];
         }
 
-        return $modules;
+        return $steps;
     }
 
     /**
-     * Reads --platform and --profile; reports the first invalid value and returns false
+     * The steps of the chosen profile, sharing one seed context
+     * @return array<int, array{message: string, action: callable}>
      */
-    private function resolveChoices(): bool
+    private function profileSteps(): array
     {
-        $platformOption = (string) $this->getOption('platform');
+        return $this->profile->steps(new SeedContext());
+    }
 
-        if (trim($platformOption) === '') {
-            $this->error('No platform given: use web, api or web,api');
-            return false;
+    /**
+     * The platforms named by --platform, in the order of PLATFORMS
+     * @return array<int, DemoPlatform>
+     * @throws InvalidArgumentException
+     */
+    private function resolvePlatforms(): array
+    {
+        $option = (string) $this->getOption('platform');
+
+        if (trim($option) === '') {
+            throw new InvalidArgumentException('No platform given: use web, api or web,api');
         }
 
-        $platforms = [];
+        $names = array_map(trim(...), explode(',', $option));
 
-        foreach (explode(',', $platformOption) as $name) {
-            $name = trim($name);
-
+        foreach ($names as $index => $name) {
             if ($name === '') {
-                $this->error('Empty platform name in `' . $platformOption . '`');
-                return false;
+                throw new InvalidArgumentException('Empty platform name in `' . $option . '`');
             }
 
-            if (!array_key_exists($name, self::PLATFORMS)) {
-                $this->error('Unknown platform `' . $name . '`: use web or api');
-                return false;
+            if (!isset(self::PLATFORMS[$name])) {
+                throw new InvalidArgumentException('Unknown platform `' . $name . '`: use web or api');
             }
 
-            if (in_array($name, $platforms, true)) {
-                $this->error('Platform `' . $name . '` is listed twice');
-                return false;
+            if (array_search($name, $names, true) !== $index) {
+                throw new InvalidArgumentException('Platform `' . $name . '` is listed twice');
             }
-
-            $platforms[] = $name;
         }
 
-        $profile = (string) $this->getOption('profile');
+        return array_values(array_map(
+            fn (string $class): DemoPlatform => new $class(),
+            array_intersect_key(self::PLATFORMS, array_flip($names))
+        ));
+    }
 
-        if (trim($profile) === '') {
-            $this->error('No profile given: use single or multi');
-            return false;
+    /**
+     * The profile named by --profile
+     * @throws InvalidArgumentException
+     */
+    private function resolveProfile(): DemoProfile
+    {
+        $name = (string) $this->getOption('profile');
+
+        if (!isset(self::PROFILES[$name])) {
+            throw new InvalidArgumentException('Unknown profile `' . $name . '`: use single or multi');
         }
 
-        if (!array_key_exists($profile, self::PROFILES)) {
-            $this->error('Unknown profile `' . $profile . '`: use single or multi');
-            return false;
-        }
-
-        $this->platforms = $platforms;
-        $this->profile = new (self::PROFILES[$profile])();
-
-        return true;
+        return new (self::PROFILES[$name])();
     }
 
     /**
@@ -265,36 +262,6 @@ class DemoCommand extends CliCommand
         $progress->setProgressCharacter('►');
         $progress->start();
         return $progress;
-    }
-
-    /**
-     * Creates the given modules, in their order
-     * @param array<int, array{module: string, template: string, assets: bool}> $modules
-     */
-    private function createModules(array $modules): void
-    {
-        foreach ($modules as $module) {
-            $this->createModule($module['module'], $module['template'], $module['assets']);
-        }
-    }
-
-    /**
-     * Creates module
-     */
-    private function createModule(string $moduleName, string $template, bool $withAssets): void
-    {
-        try {
-            $this->runCommandExternally(self::COMMANDS['module_generate'], [
-                'module' => $moduleName,
-                '--yes' => true,
-                '--template' => $template,
-                '--with-assets' => $withAssets,
-            ]);
-        } catch (ProcessFailedException $e) {
-            throw new RuntimeException(
-                trim((string) $e->getProcess()->getOutput()) ?: $e->getMessage()
-            );
-        }
     }
 
     /**
@@ -377,7 +344,14 @@ class DemoCommand extends CliCommand
     private function runCommandExternally(string $commandName, array $arguments = []): void
     {
         $command = $this->buildCommand($commandName, $arguments);
-        $this->runExternalProcess($command);
+
+        try {
+            $this->runExternalProcess($command);
+        } catch (ProcessFailedException $e) {
+            throw new RuntimeException(
+                trim((string) $e->getProcess()->getOutput()) ?: $e->getMessage()
+            );
+        }
     }
 
     /**
