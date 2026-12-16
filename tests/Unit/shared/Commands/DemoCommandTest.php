@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Application;
 use Shared\Commands\DemoCommand;
 use PHPUnit\Framework\TestCase;
+use Shared\DemoSteps\DemoStep;
 use RuntimeException;
 
 /**
@@ -16,7 +17,7 @@ use RuntimeException;
 class DemoCommandWithSteps extends DemoCommand
 {
     /**
-     * @var array<int, array{message: string, action: callable}>
+     * @var array<int, DemoStep>
      */
     public array $steps = [];
 
@@ -38,7 +39,7 @@ class DemoCommandRecordingSteps extends DemoCommand
 
     protected function getSteps(): array
     {
-        $this->messages = array_column(parent::getSteps(), 'message');
+        $this->messages = array_map(fn (DemoStep $step): string => $step->message(), parent::getSteps());
 
         return [];
     }
@@ -113,12 +114,9 @@ class DemoCommandTest extends TestCase
     {
         $command = new DemoCommandWithSteps();
         $command->steps = [
-            [
-                'message' => 'Failing step',
-                'action' => function (): void {
-                    throw new RuntimeException('step failed');
-                },
-            ],
+            new DemoStep('Failing step', function (): void {
+                throw new RuntimeException('step failed');
+            }),
         ];
 
         $output = new BufferedOutput();

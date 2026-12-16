@@ -10,6 +10,8 @@ declare(strict_types=1);
 
 namespace Shared\DemoPlatforms;
 
+use Shared\DemoSteps\DemoStep;
+
 /**
  * Class DemoPlatform
  * @package Shared\DemoPlatforms
@@ -19,7 +21,7 @@ abstract class DemoPlatform
     /**
      * The steps that install the platform's module, in the order they run
      * @param callable(string, array<string, mixed>): void $run runs a console command in a new process
-     * @return array<int, array{message: string, action: callable}>
+     * @return array<int, DemoStep>
      */
     abstract public function steps(string $templateSuffix, callable $run): array;
 }

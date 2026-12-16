@@ -4,6 +4,7 @@ namespace Quantum\Tests\Unit\shared\DemoPlatforms;
 
 use Shared\DemoPlatforms\WebPlatform;
 use PHPUnit\Framework\TestCase;
+use Shared\DemoSteps\DemoStep;
 
 class WebPlatformTest extends TestCase
 {
@@ -12,7 +13,7 @@ class WebPlatformTest extends TestCase
         $steps = (new WebPlatform())->steps('Single', function (): void {
         });
 
-        $this->assertSame(['Creating Web module from DemoWebSingle'], array_column($steps, 'message'));
+        $this->assertSame(['Creating Web module from DemoWebSingle'], array_map(fn (DemoStep $step): string => $step->message(), $steps));
     }
 
     public function testWebPlatformStepRunsModuleGenerateWithAssets(): void
@@ -24,7 +25,7 @@ class WebPlatformTest extends TestCase
         });
 
         foreach ($steps as $step) {
-            $step['action']();
+            $step->process();
         }
 
         $this->assertSame([

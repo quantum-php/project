@@ -11,6 +11,7 @@ declare(strict_types=1);
 namespace Shared\DemoProfiles;
 
 use Shared\Seeders\SeedContext;
+use Shared\DemoSteps\DemoStep;
 
 /**
  * Class DemoProfile
@@ -25,7 +26,7 @@ abstract class DemoProfile
 
     /**
      * The steps that seed the profile's data, in the order they run
-     * @return array<int, array{message: string, action: callable}>
+     * @return array<int, DemoStep>
      */
     abstract public function steps(SeedContext $context): array;
 }

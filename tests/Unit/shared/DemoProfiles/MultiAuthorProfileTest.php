@@ -5,6 +5,7 @@ namespace Quantum\Tests\Unit\shared\DemoProfiles;
 use Shared\DemoProfiles\MultiAuthorProfile;
 use Shared\Seeders\SeedContext;
 use PHPUnit\Framework\TestCase;
+use Shared\DemoSteps\DemoStep;
 
 class MultiAuthorProfileTest extends TestCase
 {
@@ -19,7 +20,7 @@ class MultiAuthorProfileTest extends TestCase
 
         $this->assertSame(
             ['Generating users', 'Generating posts', 'Generating comments', 'Downloading images'],
-            array_column($steps, 'message')
+            array_map(fn (DemoStep $step): string => $step->message(), $steps)
         );
     }
 }

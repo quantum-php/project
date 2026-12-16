@@ -33,6 +33,7 @@ use Shared\DemoPlatforms\WebPlatform;
 use Shared\DemoProfiles\DemoProfile;
 use Quantum\Console\CliCommand;
 use Shared\Seeders\SeedContext;
+use Shared\DemoSteps\DemoStep;
 use InvalidArgumentException;
 use ReflectionException;
 use RuntimeException;
@@ -153,8 +154,8 @@ class DemoCommand extends CliCommand
         $progress = $this->initProgressBar(count($steps));
 
         foreach ($steps as $step) {
-            $this->updateProgress($progress, $step['message']);
-            $step['action']();
+            $this->updateProgress($progress, $step->message());
+            $step->process();
             $progress->advance();
         }
 
@@ -165,23 +166,20 @@ class DemoCommand extends CliCommand
 
     /**
      * Provides the sequence of defined tasks to be executed.
-     * @return array[]
+     * @return array<int, DemoStep>
      */
     protected function getSteps(): array
     {
         return [
             ...$this->platformSteps(),
-            [
-                'message' => 'Cleaning up uploads & rebuilding database',
-                'action' => $this->resetDatabase(...),
-            ],
+            new DemoStep('Cleaning up uploads & rebuilding database', $this->resetDatabase(...)),
             ...$this->profileSteps(),
         ];
     }
 
     /**
      * The steps of the chosen platforms, in their order
-     * @return array<int, array{message: string, action: callable}>
+     * @return array<int, DemoStep>
      */
     private function platformSteps(): array
     {
@@ -199,7 +197,7 @@ class DemoCommand extends CliCommand
 
     /**
      * The steps of the chosen profile, sharing one seed context
-     * @return array<int, array{message: string, action: callable}>
+     * @return array<int, DemoStep>
      */
     private function profileSteps(): array
     {

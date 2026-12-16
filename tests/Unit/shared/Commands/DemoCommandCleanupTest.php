@@ -21,6 +21,7 @@ use Shared\Services\AuthService;
 use Shared\Services\PostService;
 use Shared\Seeders\SeedContext;
 use PHPUnit\Framework\TestCase;
+use Shared\DemoSteps\DemoStep;
 use Quantum\Database\Database;
 use Quantum\App\Enums\AppType;
 use Shared\Seeders\PostSeeder;
@@ -41,7 +42,7 @@ class DemoCommandRunningCleanup extends DemoCommand
     {
         return array_values(array_filter(
             parent::getSteps(),
-            fn (array $step): bool => $step['message'] === 'Cleaning up uploads & rebuilding database'
+            fn (DemoStep $step): bool => $step->message() === 'Cleaning up uploads & rebuilding database'
         ));
     }
 }

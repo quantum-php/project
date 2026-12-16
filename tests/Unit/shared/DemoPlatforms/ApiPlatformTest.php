@@ -4,6 +4,7 @@ namespace Quantum\Tests\Unit\shared\DemoPlatforms;
 
 use Shared\DemoPlatforms\ApiPlatform;
 use PHPUnit\Framework\TestCase;
+use Shared\DemoSteps\DemoStep;
 
 class ApiPlatformTest extends TestCase
 {
@@ -14,7 +15,7 @@ class ApiPlatformTest extends TestCase
 
         $this->assertSame(
             ['Creating Api module from DemoApiSingle', 'Generating OpenAPI docs for Api'],
-            array_column($steps, 'message')
+            array_map(fn (DemoStep $step): string => $step->message(), $steps)
         );
     }
 
@@ -27,7 +28,7 @@ class ApiPlatformTest extends TestCase
         });
 
         foreach ($steps as $step) {
-            $step['action']();
+            $step->process();
         }
 
         $this->assertSame([

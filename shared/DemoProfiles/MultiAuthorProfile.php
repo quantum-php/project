@@ -13,6 +13,7 @@ namespace Shared\DemoProfiles;
 use Shared\Seeders\CommentSeeder;
 use Shared\Seeders\ImageSeeder;
 use Shared\Seeders\SeedContext;
+use Shared\DemoSteps\DemoStep;
 use Shared\Seeders\PostSeeder;
 use Shared\Seeders\UserSeeder;
 
@@ -35,27 +36,15 @@ class MultiAuthorProfile extends DemoProfile
 
     /**
      * Users, their posts, comments by the other users, then the images
-     * @return array<int, array{message: string, action: callable}>
+     * @return array<int, DemoStep>
      */
     public function steps(SeedContext $context): array
     {
         return [
-            [
-                'message' => 'Generating users',
-                'action' => fn () => (new UserSeeder(self::USERS))->process($context),
-            ],
-            [
-                'message' => 'Generating posts',
-                'action' => fn () => (new PostSeeder(self::POSTS_PER_USER))->process($context),
-            ],
-            [
-                'message' => 'Generating comments',
-                'action' => fn () => (new CommentSeeder(self::COMMENTS_PER_POST))->process($context),
-            ],
-            [
-                'message' => 'Downloading images',
-                'action' => fn () => (new ImageSeeder())->process($context),
-            ],
+            new DemoStep('Generating users', fn () => (new UserSeeder(self::USERS))->process($context)),
+            new DemoStep('Generating posts', fn () => (new PostSeeder(self::POSTS_PER_USER))->process($context)),
+            new DemoStep('Generating comments', fn () => (new CommentSeeder(self::COMMENTS_PER_POST))->process($context)),
+            new DemoStep('Downloading images', fn () => (new ImageSeeder())->process($context)),
         ];
     }
 }
