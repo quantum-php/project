@@ -79,6 +79,8 @@ class DemoCommand extends CliCommand
      */
     protected array $options = [
         ['yes', 'y', 'none', 'Acceptance of the confirmations'],
+        ['platform', null, 'optional', 'The demos to install, separated by a comma: web, api', 'web'],
+        ['profile', null, 'optional', 'The authoring profile: single or multi', 'single'],
     ];
 
     /**
@@ -95,6 +97,33 @@ class DemoCommand extends CliCommand
      * @var array
      */
     private array $generatedPosts = [];
+
+    /**
+     * The module of each platform and its template, without the profile, in the order they are created
+     */
+    private const PLATFORMS = [
+        'api' => ['module' => 'Api', 'template' => 'DemoApi', 'assets' => false],
+        'web' => ['module' => 'Web', 'template' => 'DemoWeb', 'assets' => true],
+    ];
+
+    /**
+     * The template suffix of each authoring profile
+     */
+    private const PROFILES = [
+        'single' => 'Single',
+        'multi' => 'Multi',
+    ];
+
+    /**
+     * The platforms chosen with --platform
+     * @var array<int, string>
+     */
+    private array $platforms = [];
+
+    /**
+     * The profile chosen with --profile
+     */
+    private string $profile = 'single';
 
     /**
      * Static values for user and post counts.
@@ -141,6 +170,10 @@ class DemoCommand extends CliCommand
      */
     public function exec(): void
     {
+        if (!$this->resolveChoices()) {
+            return;
+        }
+
         if (!$this->getOption('yes')) {
             if (!$this->confirm('The operation will remove all previously created data and will create new dataset. Continue?')) {
                 $this->info('Operation was canceled!');
@@ -168,44 +201,109 @@ class DemoCommand extends CliCommand
      */
     protected function getSteps(): array
     {
+        $modules = $this->chosenModules();
+
+        $modulesMessage = 'Creating ' . implode(', ', array_map(
+            fn (array $module): string => $module['module'] . ' module from ' . $module['template'],
+            $modules
+        ));
+
         return [
             [
-                'message' => 'Creating API module',
-                'action' => function (): void {
-                    $this->createModule('Api', 'DemoApi', false);
-                },
-            ],
-            [
-                'message' => 'Creating Web module',
-                'action' => function (): void {
-                    $this->createModule('Web', 'DemoWeb', true);
-                },
+                'message' => $modulesMessage,
+                'action' => fn () => $this->createModules($modules),
             ],
             [
                 'message' => 'Cleaning up uploads & rebuilding database',
-                'action' => function (): void {
-                    $this->resetDatabase();
-                },
+                'action' => $this->resetDatabase(...),
             ],
             [
                 'message' => 'Generating users',
-                'action' => function (): void {
-                    $this->generatedUsers = $this->generateUsers();
-                },
+                'action' => fn (): array => $this->generatedUsers = $this->generateUsers(),
             ],
             [
                 'message' => 'Generating posts',
-                'action' => function (): void {
-                    $this->generatedPosts = $this->generatePosts($this->generatedUsers);
-                },
+                'action' => fn (): array => $this->generatedPosts = $this->generatePosts($this->generatedUsers),
             ],
             [
                 'message' => 'Generating comments',
-                'action' => function (): void {
-                    $this->generateComments($this->generatedUsers, $this->generatedPosts);
-                },
+                'action' => fn () => $this->generateComments($this->generatedUsers, $this->generatedPosts),
             ],
         ];
+    }
+
+    /**
+     * The modules of the chosen platforms, with the templates of the chosen profile, in the order they are created
+     * @return array<int, array{module: string, template: string, assets: bool}>
+     */
+    private function chosenModules(): array
+    {
+        $modules = [];
+
+        foreach (self::PLATFORMS as $platform => $demo) {
+            if (in_array($platform, $this->platforms, true)) {
+                $modules[] = [
+                    'module' => $demo['module'],
+                    'template' => $demo['template'] . self::PROFILES[$this->profile],
+                    'assets' => $demo['assets'],
+                ];
+            }
+        }
+
+        return $modules;
+    }
+
+    /**
+     * Reads --platform and --profile; reports the first invalid value and returns false
+     */
+    private function resolveChoices(): bool
+    {
+        $platformOption = (string) $this->getOption('platform');
+
+        if (trim($platformOption) === '') {
+            $this->error('No platform given: use web, api or web,api');
+            return false;
+        }
+
+        $platforms = [];
+
+        foreach (explode(',', $platformOption) as $name) {
+            $name = trim($name);
+
+            if ($name === '') {
+                $this->error('Empty platform name in `' . $platformOption . '`');
+                return false;
+            }
+
+            if (!array_key_exists($name, self::PLATFORMS)) {
+                $this->error('Unknown platform `' . $name . '`: use web or api');
+                return false;
+            }
+
+            if (in_array($name, $platforms, true)) {
+                $this->error('Platform `' . $name . '` is listed twice');
+                return false;
+            }
+
+            $platforms[] = $name;
+        }
+
+        $profile = (string) $this->getOption('profile');
+
+        if (trim($profile) === '') {
+            $this->error('No profile given: use single or multi');
+            return false;
+        }
+
+        if (!array_key_exists($profile, self::PROFILES)) {
+            $this->error('Unknown profile `' . $profile . '`: use single or multi');
+            return false;
+        }
+
+        $this->platforms = $platforms;
+        $this->profile = $profile;
+
+        return true;
     }
 
     /**
@@ -220,6 +318,17 @@ class DemoCommand extends CliCommand
         $progress->setProgressCharacter('►');
         $progress->start();
         return $progress;
+    }
+
+    /**
+     * Creates the given modules, in their order
+     * @param array<int, array{module: string, template: string, assets: bool}> $modules
+     */
+    private function createModules(array $modules): void
+    {
+        foreach ($modules as $module) {
+            $this->createModule($module['module'], $module['template'], $module['assets']);
+        }
     }
 
     /**
