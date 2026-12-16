@@ -13,15 +13,17 @@ namespace Shared\Commands;
 use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Console\Exception\ExceptionInterface;
 use Quantum\HttpClient\Exceptions\HttpClientException;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Helper\ProgressBar;
 use Quantum\Storage\Factories\FileSystemFactory;
 use Quantum\Service\Exceptions\ServiceException;
-use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Console\Input\ArrayInput;
 use Quantum\Config\Exceptions\ConfigException;
+use Symfony\Component\Console\Command\Command;
 use Shared\DemoProfiles\SingleAuthorProfile;
 use Shared\DemoProfiles\MultiAuthorProfile;
 use Quantum\App\Exceptions\BaseException;
+use Quantum\Database\Enums\DatabaseType;
 use Quantum\Di\Exceptions\DiException;
 use Symfony\Component\Process\Process;
 use Shared\DemoPlatforms\DemoPlatform;
@@ -276,23 +278,36 @@ class DemoCommand extends CliCommand
     }
 
     /**
-     * Rebuilds the database
+     * Rebuilds the configured database: SleekDB has no migrations, the SQL databases have
      * @throws ExceptionInterface
      */
     private function rebuildDatabase(): void
     {
-        switch (db()->getConfigs()['driver']) {
-            case 'mysql':
-                $this->runCommandInternally(self::COMMANDS['migrate'], ['direction' => 'down']);
-                $this->runCommandInternally(self::COMMANDS['migrate'], ['direction' => 'up']);
-                break;
+        match (DatabaseType::from((string) config()->get('database.default'))) {
+            DatabaseType::SLEEKDB => $this->deleteAllData(),
+            DatabaseType::MYSQL, DatabaseType::SQLITE, DatabaseType::PGSQL => $this->rerunMigrations(),
+        };
+    }
 
-            case 'sleekdb':
-                $this->runCommandInternally(self::COMMANDS['comment_delete'], ['--yes' => true]);
-                $this->runCommandInternally(self::COMMANDS['post_delete'], ['--yes' => true]);
-                $this->runCommandInternally(self::COMMANDS['user_delete'], ['--yes' => true]);
-                break;
-        }
+    /**
+     * Empties the comments, posts and users
+     * @throws ExceptionInterface
+     */
+    private function deleteAllData(): void
+    {
+        $this->runCommandInternally(self::COMMANDS['comment_delete'], ['--yes' => true]);
+        $this->runCommandInternally(self::COMMANDS['post_delete'], ['--yes' => true]);
+        $this->runCommandInternally(self::COMMANDS['user_delete'], ['--yes' => true]);
+    }
+
+    /**
+     * Rolls the migrations back and applies them again, creating the tables on a new database
+     * @throws ExceptionInterface
+     */
+    private function rerunMigrations(): void
+    {
+        $this->runCommandInternally(self::COMMANDS['migrate'], ['direction' => 'down']);
+        $this->runCommandInternally(self::COMMANDS['migrate'], ['direction' => 'up']);
     }
 
     /**
@@ -334,8 +349,11 @@ class DemoCommand extends CliCommand
      */
     private function runCommandInternally(string $commandName, array $arguments = []): void
     {
-        $command = $this->getApplication()->find($commandName);
-        $command->run(new ArrayInput($arguments), new NullOutput());
+        $output = new BufferedOutput();
+
+        if ($this->getApplication()->find($commandName)->run(new ArrayInput($arguments), $output) !== Command::SUCCESS) {
+            throw new RuntimeException(trim($output->fetch()) ?: 'The command `' . $commandName . '` failed');
+        }
     }
 
     /**
