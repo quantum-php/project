@@ -17,13 +17,14 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Helper\ProgressBar;
 use Quantum\Storage\Factories\FileSystemFactory;
 use Quantum\Service\Exceptions\ServiceException;
+use Quantum\Database\Adapters\Idiorm\IdiormDbal;
+use Quantum\Database\Adapters\Sleekdb\SleekDbal;
 use Symfony\Component\Console\Input\ArrayInput;
 use Quantum\Config\Exceptions\ConfigException;
 use Symfony\Component\Console\Command\Command;
 use Shared\DemoProfiles\SingleAuthorProfile;
 use Shared\DemoProfiles\MultiAuthorProfile;
 use Quantum\App\Exceptions\BaseException;
-use Quantum\Database\Enums\DatabaseType;
 use Quantum\Di\Exceptions\DiException;
 use Symfony\Component\Process\Process;
 use Shared\DemoPlatforms\DemoPlatform;
@@ -187,7 +188,10 @@ class DemoCommand extends CliCommand
         $steps = [];
 
         foreach ($this->platforms as $platform) {
-            $steps = [...$steps, ...$platform->steps($this->profile->templateSuffix(), $this->runCommandExternally(...))];
+            $steps = [
+                ...$steps,
+                ...$platform->steps($this->profile->templateSuffix(), $this->runCommandExternally(...)),
+            ];
         }
 
         return $steps;
@@ -283,9 +287,12 @@ class DemoCommand extends CliCommand
      */
     private function rebuildDatabase(): void
     {
-        match (DatabaseType::from((string) config()->get('database.default'))) {
-            DatabaseType::SLEEKDB => $this->deleteAllData(),
-            DatabaseType::MYSQL, DatabaseType::SQLITE, DatabaseType::PGSQL => $this->rerunMigrations(),
+        $ormClass = db()->getOrmClass();
+
+        match ($ormClass) {
+            SleekDbal::class => $this->deleteAllData(),
+            IdiormDbal::class => $this->rerunMigrations(),
+            default => throw new RuntimeException('The database of `' . $ormClass . '` cannot be rebuilt'),
         };
     }
 

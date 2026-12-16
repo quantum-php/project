@@ -6,8 +6,8 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Output\NullOutput;
+use Quantum\Database\Adapters\Idiorm\IdiormDbal;
 use Symfony\Component\Console\Input\ArrayInput;
-use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Command\Command;
 use Quantum\Service\Factories\ServiceFactory;
 use Symfony\Component\Console\Application;
@@ -21,9 +21,16 @@ use Shared\Services\AuthService;
 use Shared\Services\PostService;
 use Shared\Seeders\SeedContext;
 use PHPUnit\Framework\TestCase;
+use Quantum\Database\Database;
+use Quantum\App\Enums\AppType;
 use Shared\Seeders\PostSeeder;
 use Shared\Seeders\UserSeeder;
+use Quantum\App\AppContext;
+use Quantum\Di\DiContainer;
 use RuntimeException;
+use Quantum\App\App;
+use Quantum\Di\Di;
+use Mockery;
 
 /**
  * Runs only the cleanup step of the demo
@@ -77,20 +84,16 @@ class MigrateCommandRecorder extends Command
 
 class DemoCommandCleanupTest extends TestCase
 {
-    private string $database;
-
     private ?SeedContext $seeded = null;
 
-    public function setUp(): void
-    {
-        parent::setUp();
-
-        $this->database = (string) config()->get('database.default');
-    }
+    private ?AppContext $context = null;
 
     public function tearDown(): void
     {
-        config()->set('database.default', $this->database);
+        if ($this->context !== null) {
+            App::setContext($this->context);
+            Mockery::close();
+        }
 
         if ($this->seeded !== null) {
             $this->removeSeeded();
@@ -107,27 +110,14 @@ class DemoCommandCleanupTest extends TestCase
         parent::tearDown();
     }
 
-    #[DataProvider('sqlDatabasesProvider')]
-    public function testSqlDatabasesRerunTheMigrations(string $database): void
+    public function testSqlDatabasesRerunTheMigrations(): void
     {
-        $this->useDatabase($database);
+        $this->useSqlDatabase();
         $migrate = new MigrateCommandRecorder();
 
         $this->runCleanup($migrate);
 
         $this->assertSame(['down', 'up'], $migrate->directions);
-    }
-
-    /**
-     * @return array<string, array{0: string}>
-     */
-    public static function sqlDatabasesProvider(): array
-    {
-        return [
-            'mysql' => ['mysql'],
-            'sqlite' => ['sqlite'],
-            'pgsql' => ['pgsql'],
-        ];
     }
 
     public function testSleekDbEmptiesUsersPostsAndCommentsForTheSeeders(): void
@@ -147,9 +137,10 @@ class DemoCommandCleanupTest extends TestCase
         $this->assertSame(2, ServiceFactory::create(PostService::class)->getPosts()->count());
         $this->assertCount(2, $this->commentUuids());
     }
+
     public function testFailingMigrationStopsTheDemo(): void
     {
-        $this->useDatabase('sqlite');
+        $this->useSqlDatabase();
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Migration failed');
@@ -157,9 +148,18 @@ class DemoCommandCleanupTest extends TestCase
         $this->runCleanup(new MigrateCommandRecorder(Command::FAILURE));
     }
 
-    private function useDatabase(string $database): void
+    /**
+     * Runs the next steps in a new app context whose database is an SQL one, without connecting to it
+     */
+    private function useSqlDatabase(): void
     {
-        config()->set('database.default', $database);
+        $this->context = App::getContext();
+        App::setContext(new AppContext(App::getBaseDir(), new DiContainer(), AppType::CONSOLE));
+
+        $database = Mockery::mock(Database::class);
+        $database->shouldReceive('getOrmClass')->andReturn(IdiormDbal::class);
+
+        Di::set(Database::class, $database);
     }
 
     private function runCleanup(MigrateCommandRecorder $migrate): void
