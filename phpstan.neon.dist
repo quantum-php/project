@@ -15,5 +15,3 @@ parameters:
     ignoreErrors:
         - identifier: property.notFound
           path: shared/Services/PostService.php
-        - identifier: method.notFound
-          path: shared/Commands/DemoCommand.php

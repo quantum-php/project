@@ -187,6 +187,37 @@ class DemoCommandTest extends TestCase
         ];
     }
 
+    public function testSingleProfileRunsTheStepsOfTheSingleAuthorProfile(): void
+    {
+        $command = new DemoCommandRecordingSteps();
+
+        $this->runCommand($command, ['--yes' => true, '--profile' => 'single']);
+
+        $this->assertSame([
+            'Creating Web module from DemoWebSingle',
+            'Cleaning up uploads & rebuilding database',
+            'Generating users',
+            'Generating posts',
+            'Downloading images',
+        ], $command->messages);
+    }
+
+    public function testMultiProfileRunsTheStepsOfTheMultiAuthorProfile(): void
+    {
+        $command = new DemoCommandRecordingSteps();
+
+        $this->runCommand($command, ['--yes' => true, '--profile' => 'multi']);
+
+        $this->assertSame([
+            'Creating Web module from DemoWebMulti',
+            'Cleaning up uploads & rebuilding database',
+            'Generating users',
+            'Generating posts',
+            'Generating comments',
+            'Downloading images',
+        ], $command->messages);
+    }
+
     /**
      * @param array<string, string> $options
      */

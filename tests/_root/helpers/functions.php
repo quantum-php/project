@@ -48,3 +48,8 @@ function textCleanUp(string $text)
 {
     return str_replace(['"', '\'', '-'], '', $text);
 }
+
+function image_file_name(string $name): string
+{
+    return slugify($name) . '.jpg';
+}

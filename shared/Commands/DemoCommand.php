@@ -19,18 +19,17 @@ use Quantum\Service\Exceptions\ServiceException;
 use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Console\Input\ArrayInput;
 use Quantum\Config\Exceptions\ConfigException;
+use Shared\DemoProfiles\SingleAuthorProfile;
+use Shared\DemoProfiles\MultiAuthorProfile;
 use Quantum\App\Exceptions\BaseException;
-use Bluemmb\Faker\PicsumPhotosProvider;
 use Quantum\Di\Exceptions\DiException;
 use Symfony\Component\Process\Process;
+use Shared\DemoProfiles\DemoProfile;
 use Quantum\Console\CliCommand;
-use Ottaviano\Faker\Gravatar;
+use Shared\Seeders\SeedContext;
 use ReflectionException;
-use Shared\Enums\Role;
 use RuntimeException;
-use Faker\Generator;
 use ErrorException;
-use Faker\Factory;
 
 /**
  * Class DemoCommand
@@ -38,11 +37,6 @@ use Faker\Factory;
  */
 class DemoCommand extends CliCommand
 {
-    /**
-     * Default password for generated users
-     */
-    public const DEFAULT_PASSWORD = 'password';
-
     /**
      * Repository the visitors are asked to star
      */
@@ -84,21 +78,6 @@ class DemoCommand extends CliCommand
     ];
 
     /**
-     * @var Generator
-     */
-    protected Generator $faker;
-
-    /**
-     * @var array
-     */
-    private array $generatedUsers = [];
-
-    /**
-     * @var array
-     */
-    private array $generatedPosts = [];
-
-    /**
      * The module of each platform and its template, without the profile, in the order they are created
      */
     private const PLATFORMS = [
@@ -107,11 +86,11 @@ class DemoCommand extends CliCommand
     ];
 
     /**
-     * The template suffix of each authoring profile
+     * The class of each authoring profile
      */
     private const PROFILES = [
-        'single' => 'Single',
-        'multi' => 'Multi',
+        'single' => SingleAuthorProfile::class,
+        'multi' => MultiAuthorProfile::class,
     ];
 
     /**
@@ -123,39 +102,18 @@ class DemoCommand extends CliCommand
     /**
      * The profile chosen with --profile
      */
-    private string $profile = 'single';
-
-    /**
-     * Static values for user and post counts.
-     */
-    private const COUNTS = [
-        'users' => 3,
-        'posts_per_user' => 8,
-        'comments_per_post' => 3,
-    ];
+    private DemoProfile $profile;
 
     /**
      * Predefined command mappings.
      */
     private const COMMANDS = [
         'migrate' => 'migration:migrate',
-        'user_create' => 'user:create',
-        'post_create' => 'post:create',
-        'comment_create' => 'comment:create',
         'user_delete' => 'user:delete',
         'post_delete' => 'post:delete',
         'comment_delete' => 'comment:delete',
         'module_generate' => 'module:generate',
     ];
-
-    public function __construct()
-    {
-        parent::__construct();
-
-        $this->faker = Factory::create();
-        $this->faker->addProvider(new PicsumPhotosProvider($this->faker));
-        $this->faker->addProvider(new Gravatar($this->faker));
-    }
 
     /**
      * Executes the command
@@ -217,18 +175,7 @@ class DemoCommand extends CliCommand
                 'message' => 'Cleaning up uploads & rebuilding database',
                 'action' => $this->resetDatabase(...),
             ],
-            [
-                'message' => 'Generating users',
-                'action' => fn (): array => $this->generatedUsers = $this->generateUsers(),
-            ],
-            [
-                'message' => 'Generating posts',
-                'action' => fn (): array => $this->generatedPosts = $this->generatePosts($this->generatedUsers),
-            ],
-            [
-                'message' => 'Generating comments',
-                'action' => fn () => $this->generateComments($this->generatedUsers, $this->generatedPosts),
-            ],
+            ...$this->profile->steps(new SeedContext()),
         ];
     }
 
@@ -244,7 +191,7 @@ class DemoCommand extends CliCommand
             if (in_array($platform, $this->platforms, true)) {
                 $modules[] = [
                     'module' => $demo['module'],
-                    'template' => $demo['template'] . self::PROFILES[$this->profile],
+                    'template' => $demo['template'] . $this->profile->templateSuffix(),
                     'assets' => $demo['assets'],
                 ];
             }
@@ -301,7 +248,7 @@ class DemoCommand extends CliCommand
         }
 
         $this->platforms = $platforms;
-        $this->profile = $profile;
+        $this->profile = new (self::PROFILES[$profile])();
 
         return true;
     }
@@ -348,166 +295,6 @@ class DemoCommand extends CliCommand
                 trim((string) $e->getProcess()->getOutput()) ?: $e->getMessage()
             );
         }
-    }
-
-    /**
-     * Generate demo users.
-     * @throws BaseException
-     * @throws ConfigException
-     * @throws DiException
-     * @throws ErrorException
-     * @throws ExceptionInterface
-     * @throws HttpClientException
-     * @throws ReflectionException
-     */
-    private function generateUsers(): array
-    {
-        $users = [];
-        $images = [];
-
-        for ($i = 0; $i < self::COUNTS['users']; $i++) {
-            $generated = $this->generateUserData();
-            $users[] = $generated['data'];
-            $images[] = $generated['image'];
-        }
-
-        $imageNames = save_remote_images($images);
-
-        foreach ($users as $index => $user) {
-            $user['image'] = $imageNames[$index];
-            $this->runCommandInternally(self::COMMANDS['user_create'], $user);
-            $users[$index] = $user;
-        }
-
-        return $users;
-    }
-
-    /**
-     * Generate demo posts for each user.
-     * @throws BaseException
-     * @throws ConfigException
-     * @throws DiException
-     * @throws ErrorException
-     * @throws ExceptionInterface
-     * @throws HttpClientException
-     * @throws ReflectionException
-     */
-    private function generatePosts(array $users): array
-    {
-        $posts = [];
-        $images = [];
-
-        foreach ($users as $user) {
-            for ($i = 0; $i < self::COUNTS['posts_per_user']; $i++) {
-                $generated = $this->generatePostData($user);
-                $posts[] = $generated['data'];
-                $images[] = $generated['image'];
-            }
-        }
-
-        $imageNames = save_remote_images($images);
-
-        foreach ($posts as $index => $post) {
-            $post['image'] = $imageNames[$index];
-            $this->runCommandInternally(self::COMMANDS['post_create'], $post);
-            $posts[$index] = $post;
-        }
-
-        return $posts;
-    }
-
-    /**
-     * Generate demo comments for each post.
-     * @throws ExceptionInterface
-     */
-    private function generateComments(array $users, array $posts): void
-    {
-        foreach ($posts as $post) {
-            for ($i = 0; $i < self::COUNTS['comments_per_post']; $i++) {
-                $commentUser = $this->getRandomUserExcept($users, $post['user_uuid']);
-
-                $this->runCommandInternally(self::COMMANDS['comment_create'], [
-                    'post_uuid' => $post['uuid'],
-                    'user_uuid' => $commentUser['uuid'],
-                    'content' => textCleanUp($this->faker->realText(random_int(20, 100))),
-                ]);
-            }
-        }
-    }
-
-    /**
-     * Generates data for user
-     * @throws BaseException
-     * @throws ConfigException
-     * @throws DiException
-     * @throws ErrorException
-     * @throws HttpClientException
-     * @throws ReflectionException
-     */
-    private function generateUserData(): array
-    {
-        $userUuid = $this->faker->uuid();
-        $email = $this->faker->safeEmail();
-
-        create_user_directory($userUuid);
-
-        return [
-            'data' => [
-                'email' => $email,
-                'password' => self::DEFAULT_PASSWORD,
-                'firstname' => $this->faker->name(),
-                'lastname' => $this->faker->lastName(),
-                'uuid' => $userUuid,
-                'role' => Role::EDITOR,
-                'image' => '',
-            ],
-            'image' => [
-                'url' => $this->faker->gravatarUrl(),
-                'directory' => $userUuid,
-                'name' => $email,
-            ],
-        ];
-    }
-
-    /**
-     * Generates data for post
-     * @throws BaseException
-     * @throws ConfigException
-     * @throws DiException
-     * @throws ErrorException
-     * @throws HttpClientException
-     * @throws ReflectionException
-     */
-    private function generatePostData(array $user): array
-    {
-        $postUuid = $this->faker->uuid();
-        $title = textCleanUp($this->faker->realText(50));
-
-        return [
-            'data' => [
-                'title' => $title,
-                'description' => textCleanUp($this->faker->realText(1000)),
-                'user_uuid' => $user['uuid'],
-                'uuid' => $postUuid,
-                'image' => '',
-            ],
-            'image' => [
-                'url' => $this->faker->imageUrl(640, 480, true, 0),
-                'directory' => $user['uuid'],
-                'name' => $title,
-            ],
-        ];
-    }
-
-    /**
-     * Get random user for comment except post owner
-     */
-    private function getRandomUserExcept(array $users, string $excludeUuid): array
-    {
-        $candidates = array_filter($users, fn (array $u): bool => $u['uuid'] !== $excludeUuid);
-
-        $candidates = array_values($candidates);
-        return $candidates[array_rand($candidates)];
     }
 
     /**
