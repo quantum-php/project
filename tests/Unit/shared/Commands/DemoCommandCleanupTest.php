@@ -167,7 +167,8 @@ class DemoCommandCleanupTest extends TestCase
         (new CommentSeeder(1))->process($this->seeded);
 
         $this->assertSame([], $migrate->directions);
-        $this->assertSame($this->seeded->users(), $this->uuids(ServiceFactory::create(AuthService::class)->getAll()));
+        // SleekDB returns the users in file system order, which differs between systems
+        $this->assertEqualsCanonicalizing($this->seeded->users(), $this->uuids(ServiceFactory::create(AuthService::class)->getAll()));
         $this->assertSame(2, ServiceFactory::create(PostService::class)->getPosts()->count());
         $this->assertCount(2, $this->commentUuids());
     }
