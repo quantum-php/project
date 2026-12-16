@@ -50,7 +50,7 @@ class DemoCommandRunningCleanup extends DemoCommand
 
 /**
  * Stands in for migration:migrate: records each direction, and fails when asked to;
- * like the real command, it does not migrate down without --yes
+ * like the real command, it does not migrate down without --yes, nor on a database that was never migrated
  */
 class MigrateCommandRecorder extends Command
 {
@@ -61,11 +61,14 @@ class MigrateCommandRecorder extends Command
 
     private int $status;
 
-    public function __construct(int $status = Command::SUCCESS)
+    private bool $migrated;
+
+    public function __construct(int $status = Command::SUCCESS, bool $migrated = false)
     {
         parent::__construct('migration:migrate');
 
         $this->status = $status;
+        $this->migrated = $migrated;
     }
 
     protected function configure(): void
@@ -76,19 +79,30 @@ class MigrateCommandRecorder extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $this->directions[] = $input->getArgument('direction');
+        $direction = $input->getArgument('direction');
+        $this->directions[] = $direction;
 
-        if ($input->getArgument('direction') === 'down' && !$input->getOption('yes')) {
+        if ($this->status !== Command::SUCCESS) {
+            $output->writeln('Migration failed');
+
+            return $this->status;
+        }
+
+        if ($direction === 'down' && !$input->getOption('yes')) {
             $output->writeln('Migrating down needs --yes, the question cannot be answered');
 
             return Command::FAILURE;
         }
 
-        if ($this->status !== Command::SUCCESS) {
-            $output->writeln('Migration failed');
+        if ($direction === 'down' && !$this->migrated) {
+            $output->writeln('The table `migrations` does not exists');
+
+            return Command::FAILURE;
         }
 
-        return $this->status;
+        $this->migrated = $direction === 'up';
+
+        return Command::SUCCESS;
     }
 }
 
@@ -120,14 +134,24 @@ class DemoCommandCleanupTest extends TestCase
         parent::tearDown();
     }
 
-    public function testSqlDatabasesRerunTheMigrations(): void
+    public function testMigratedSqlDatabaseRerunsItsMigrations(): void
+    {
+        $this->useSqlDatabase();
+        $migrate = new MigrateCommandRecorder(migrated: true);
+
+        $this->runCleanup($migrate);
+
+        $this->assertSame(['up', 'down', 'up'], $migrate->directions);
+    }
+
+    public function testNeverMigratedSqlDatabaseGetsItsTablesBeforeTheRollback(): void
     {
         $this->useSqlDatabase();
         $migrate = new MigrateCommandRecorder();
 
         $this->runCleanup($migrate);
 
-        $this->assertSame(['down', 'up'], $migrate->directions);
+        $this->assertSame(['up', 'down', 'up'], $migrate->directions);
     }
 
     public function testSleekDbEmptiesUsersPostsAndCommentsForTheSeeders(): void

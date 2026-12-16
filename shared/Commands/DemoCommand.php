@@ -306,11 +306,13 @@ class DemoCommand extends CliCommand
     }
 
     /**
-     * Rolls the migrations back and applies them again, creating the tables on a new database
+     * Applies the migrations first, so a never-migrated database has its tables to roll back,
+     * then rolls them all back and applies them again
      * @throws ExceptionInterface
      */
     private function rerunMigrations(): void
     {
+        $this->runCommandInternally(self::COMMANDS['migrate'], ['direction' => 'up']);
         $this->runCommandInternally(self::COMMANDS['migrate'], ['direction' => 'down', '--yes' => true]);
         $this->runCommandInternally(self::COMMANDS['migrate'], ['direction' => 'up']);
     }
