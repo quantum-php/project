@@ -26,7 +26,7 @@
     "type": "project",
     "require": {
         "php": "^8.2",
-        "quantum/framework": "3.2.*@dev",
+        "quantum/framework": "^3.2.0",
         "fakerphp/faker": "^1.15",
         "bluemmb/faker-picsum-photos-provider": "^2.0",
         "ottaviano/faker-gravatar": "^0.3.0",
