@@ -24,7 +24,7 @@ class SingleAuthorProfile extends DemoProfile
 {
     private const USERS = 1;
 
-    private const POSTS_PER_USER = 5;
+    private const POSTS_PER_USER = 8;
 
     public function templateSuffix(): string
     {
