@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog and this project adheres to Semantic Versioning.
 
-## [Unreleased]
+## [3.2.0] - 2026-12-17
 
 ### Changed
 - **BREAKING:** `php qt install:demo` installs the single-author Web demo by default: the `Web` module from the `DemoWebSingle` template, without signup or comments, with one author and 8 posts, one page of the posts list. `--platform` chooses the demos, separated by a comma (`web`, `api`; default `web`), and `--profile` the authoring profile (`single`, the default, or `multi`): `php qt install:demo --platform=web,api --profile=multi` installs the Web and API demos with signup and comments, as before. An invalid or repeated value stops the command before it changes anything (#195)
