@@ -61,7 +61,7 @@ jobs:
       run: composer test
 
     - name: Generate the demo API module
-      run: php qt module:generate Api --template=DemoApi --yes
+      run: php qt module:generate Api --template=DemoApiMulti --yes
 
     - name: Smoke test the API
       run: |

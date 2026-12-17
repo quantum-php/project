@@ -22,7 +22,7 @@ createApp(AppType::CONSOLE, PROJECT_ROOT);
 
 removeModule();
 
-createModule('Api', 'DemoApi');
+createModule('Api', 'DemoApiMulti');
 
 $user = createUser();
 $posts = createUserPosts($user);

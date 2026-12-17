@@ -31,7 +31,7 @@ function save_remote_image(string $imageUrl, string $userDirectory, string $imag
 {
     $fs = FileSystemFactory::get();
 
-    $imageName = slugify($imageName) . '.jpg';
+    $imageName = image_file_name($imageName);
 
     $httpClient = new HttpClient();
     $httpClient->createRequest($imageUrl);
@@ -47,4 +47,9 @@ function save_remote_image(string $imageUrl, string $userDirectory, string $imag
 function textCleanUp(string $text)
 {
     return str_replace(['"', '\'', '-'], '', $text);
+}
+
+function image_file_name(string $name): string
+{
+    return slugify($name) . '.jpg';
 }

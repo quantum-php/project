@@ -13,24 +13,31 @@ namespace Shared\Commands;
 use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Console\Exception\ExceptionInterface;
 use Quantum\HttpClient\Exceptions\HttpClientException;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Helper\ProgressBar;
 use Quantum\Storage\Factories\FileSystemFactory;
 use Quantum\Service\Exceptions\ServiceException;
-use Symfony\Component\Console\Output\NullOutput;
+use Quantum\Database\Adapters\Idiorm\IdiormDbal;
+use Quantum\Database\Adapters\Sleekdb\SleekDbal;
 use Symfony\Component\Console\Input\ArrayInput;
 use Quantum\Config\Exceptions\ConfigException;
+use Symfony\Component\Console\Command\Command;
+use Shared\DemoProfiles\SingleAuthorProfile;
+use Shared\DemoProfiles\MultiAuthorProfile;
 use Quantum\App\Exceptions\BaseException;
-use Bluemmb\Faker\PicsumPhotosProvider;
 use Quantum\Di\Exceptions\DiException;
 use Symfony\Component\Process\Process;
+use Shared\DemoPlatforms\DemoPlatform;
+use Shared\DemoPlatforms\ApiPlatform;
+use Shared\DemoPlatforms\WebPlatform;
+use Shared\DemoProfiles\DemoProfile;
 use Quantum\Console\CliCommand;
-use Ottaviano\Faker\Gravatar;
+use Shared\Seeders\SeedContext;
+use Shared\DemoSteps\DemoStep;
+use InvalidArgumentException;
 use ReflectionException;
-use Shared\Enums\Role;
 use RuntimeException;
-use Faker\Generator;
 use ErrorException;
-use Faker\Factory;
 
 /**
  * Class DemoCommand
@@ -38,11 +45,6 @@ use Faker\Factory;
  */
 class DemoCommand extends CliCommand
 {
-    /**
-     * Default password for generated users
-     */
-    public const DEFAULT_PASSWORD = 'password';
-
     /**
      * Repository the visitors are asked to star
      */
@@ -79,54 +81,46 @@ class DemoCommand extends CliCommand
      */
     protected array $options = [
         ['yes', 'y', 'none', 'Acceptance of the confirmations'],
+        ['platform', null, 'optional', 'The demos to install, separated by a comma: web, api', 'web'],
+        ['profile', null, 'optional', 'The authoring profile: single or multi', 'single'],
     ];
 
     /**
-     * @var Generator
+     * The class of each platform, in the order their steps run
      */
-    protected Generator $faker;
-
-    /**
-     * @var array
-     */
-    private array $generatedUsers = [];
-
-    /**
-     * @var array
-     */
-    private array $generatedPosts = [];
-
-    /**
-     * Static values for user and post counts.
-     */
-    private const COUNTS = [
-        'users' => 3,
-        'posts_per_user' => 8,
-        'comments_per_post' => 3,
+    private const PLATFORMS = [
+        'api' => ApiPlatform::class,
+        'web' => WebPlatform::class,
     ];
+
+    /**
+     * The class of each authoring profile
+     */
+    private const PROFILES = [
+        'single' => SingleAuthorProfile::class,
+        'multi' => MultiAuthorProfile::class,
+    ];
+
+    /**
+     * The platforms chosen with --platform, in the order of PLATFORMS
+     * @var array<int, DemoPlatform>
+     */
+    private array $platforms = [];
+
+    /**
+     * The profile chosen with --profile
+     */
+    private DemoProfile $profile;
 
     /**
      * Predefined command mappings.
      */
     private const COMMANDS = [
         'migrate' => 'migration:migrate',
-        'user_create' => 'user:create',
-        'post_create' => 'post:create',
-        'comment_create' => 'comment:create',
         'user_delete' => 'user:delete',
         'post_delete' => 'post:delete',
         'comment_delete' => 'comment:delete',
-        'module_generate' => 'module:generate',
     ];
-
-    public function __construct()
-    {
-        parent::__construct();
-
-        $this->faker = Factory::create();
-        $this->faker->addProvider(new PicsumPhotosProvider($this->faker));
-        $this->faker->addProvider(new Gravatar($this->faker));
-    }
 
     /**
      * Executes the command
@@ -141,6 +135,14 @@ class DemoCommand extends CliCommand
      */
     public function exec(): void
     {
+        try {
+            $this->platforms = $this->resolvePlatforms();
+            $this->profile = $this->resolveProfile();
+        } catch (InvalidArgumentException $e) {
+            $this->error($e->getMessage());
+            return;
+        }
+
         if (!$this->getOption('yes')) {
             if (!$this->confirm('The operation will remove all previously created data and will create new dataset. Continue?')) {
                 $this->info('Operation was canceled!');
@@ -152,8 +154,8 @@ class DemoCommand extends CliCommand
         $progress = $this->initProgressBar(count($steps));
 
         foreach ($steps as $step) {
-            $this->updateProgress($progress, $step['message']);
-            $step['action']();
+            $this->updateProgress($progress, $step->message());
+            $step->process();
             $progress->advance();
         }
 
@@ -164,48 +166,92 @@ class DemoCommand extends CliCommand
 
     /**
      * Provides the sequence of defined tasks to be executed.
-     * @return array[]
+     * @return array<int, DemoStep>
      */
     protected function getSteps(): array
     {
         return [
-            [
-                'message' => 'Creating API module',
-                'action' => function (): void {
-                    $this->createModule('Api', 'DemoApi', false);
-                },
-            ],
-            [
-                'message' => 'Creating Web module',
-                'action' => function (): void {
-                    $this->createModule('Web', 'DemoWeb', true);
-                },
-            ],
-            [
-                'message' => 'Cleaning up uploads & rebuilding database',
-                'action' => function (): void {
-                    $this->resetDatabase();
-                },
-            ],
-            [
-                'message' => 'Generating users',
-                'action' => function (): void {
-                    $this->generatedUsers = $this->generateUsers();
-                },
-            ],
-            [
-                'message' => 'Generating posts',
-                'action' => function (): void {
-                    $this->generatedPosts = $this->generatePosts($this->generatedUsers);
-                },
-            ],
-            [
-                'message' => 'Generating comments',
-                'action' => function (): void {
-                    $this->generateComments($this->generatedUsers, $this->generatedPosts);
-                },
-            ],
+            ...$this->platformSteps(),
+            new DemoStep('Cleaning up uploads & rebuilding database', $this->resetDatabase(...)),
+            ...$this->profileSteps(),
         ];
+    }
+
+    /**
+     * The steps of the chosen platforms, in their order
+     * @return array<int, DemoStep>
+     */
+    private function platformSteps(): array
+    {
+        $steps = [];
+
+        foreach ($this->platforms as $platform) {
+            $steps = [
+                ...$steps,
+                ...$platform->steps($this->profile->templateSuffix(), $this->runCommandExternally(...)),
+            ];
+        }
+
+        return $steps;
+    }
+
+    /**
+     * The steps of the chosen profile, sharing one seed context
+     * @return array<int, DemoStep>
+     */
+    private function profileSteps(): array
+    {
+        return $this->profile->steps(new SeedContext());
+    }
+
+    /**
+     * The platforms named by --platform, in the order of PLATFORMS
+     * @return array<int, DemoPlatform>
+     * @throws InvalidArgumentException
+     */
+    private function resolvePlatforms(): array
+    {
+        $option = (string) $this->getOption('platform');
+
+        if (trim($option) === '') {
+            throw new InvalidArgumentException('No platform given: use web, api or web,api');
+        }
+
+        $names = array_map(trim(...), explode(',', $option));
+
+        foreach ($names as $index => $name) {
+            if ($name === '') {
+                throw new InvalidArgumentException('Empty platform name in `' . $option . '`');
+            }
+
+            if (!isset(self::PLATFORMS[$name])) {
+                throw new InvalidArgumentException('Unknown platform `' . $name . '`: use web or api');
+            }
+
+            if (array_search($name, $names, true) !== $index) {
+                throw new InvalidArgumentException('Platform `' . $name . '` is listed twice');
+            }
+        }
+
+        return array_values(array_map(
+            fn (string $class): DemoPlatform => new $class(),
+            array_intersect_key(self::PLATFORMS, array_flip($names))
+        ));
+    }
+
+    /**
+     * The profile named by --profile
+     * @throws InvalidArgumentException
+     */
+    private function resolveProfile(): DemoProfile
+    {
+        $name = (string) $this->getOption('profile');
+
+        if (!isset(self::PROFILES[$name])) {
+            throw new InvalidArgumentException('Unknown profile `' . $name . '`: use single or multi');
+        }
+
+        return new (self::PROFILES[$name])();
     }
 
     /**
@@ -223,185 +269,6 @@ class DemoCommand extends CliCommand
     }
 
     /**
-     * Creates module
-     */
-    private function createModule(string $moduleName, string $template, bool $withAssets): void
-    {
-        try {
-            $this->runCommandExternally(self::COMMANDS['module_generate'], [
-                'module' => $moduleName,
-                '--yes' => true,
-                '--template' => $template,
-                '--with-assets' => $withAssets,
-            ]);
-        } catch (ProcessFailedException $e) {
-            throw new RuntimeException(
-                trim((string) $e->getProcess()->getOutput()) ?: $e->getMessage()
-            );
-        }
-    }
-
-    /**
-     * Generate demo users.
-     * @throws BaseException
-     * @throws ConfigException
-     * @throws DiException
-     * @throws ErrorException
-     * @throws ExceptionInterface
-     * @throws HttpClientException
-     * @throws ReflectionException
-     */
-    private function generateUsers(): array
-    {
-        $users = [];
-        $images = [];
-
-        for ($i = 0; $i < self::COUNTS['users']; $i++) {
-            $generated = $this->generateUserData();
-            $users[] = $generated['data'];
-            $images[] = $generated['image'];
-        }
-
-        $imageNames = save_remote_images($images);
-
-        foreach ($users as $index => $user) {
-            $user['image'] = $imageNames[$index];
-            $this->runCommandInternally(self::COMMANDS['user_create'], $user);
-            $users[$index] = $user;
-        }
-
-        return $users;
-    }
-
-    /**
-     * Generate demo posts for each user.
-     * @throws BaseException
-     * @throws ConfigException
-     * @throws DiException
-     * @throws ErrorException
-     * @throws ExceptionInterface
-     * @throws HttpClientException
-     * @throws ReflectionException
-     */
-    private function generatePosts(array $users): array
-    {
-        $posts = [];
-        $images = [];
-
-        foreach ($users as $user) {
-            for ($i = 0; $i < self::COUNTS['posts_per_user']; $i++) {
-                $generated = $this->generatePostData($user);
-                $posts[] = $generated['data'];
-                $images[] = $generated['image'];
-            }
-        }
-
-        $imageNames = save_remote_images($images);
-
-        foreach ($posts as $index => $post) {
-            $post['image'] = $imageNames[$index];
-            $this->runCommandInternally(self::COMMANDS['post_create'], $post);
-            $posts[$index] = $post;
-        }
-
-        return $posts;
-    }
-
-    /**
-     * Generate demo comments for each post.
-     * @throws ExceptionInterface
-     */
-    private function generateComments(array $users, array $posts): void
-    {
-        foreach ($posts as $post) {
-            for ($i = 0; $i < self::COUNTS['comments_per_post']; $i++) {
-                $commentUser = $this->getRandomUserExcept($users, $post['user_uuid']);
-
-                $this->runCommandInternally(self::COMMANDS['comment_create'], [
-                    'post_uuid' => $post['uuid'],
-                    'user_uuid' => $commentUser['uuid'],
-                    'content' => textCleanUp($this->faker->realText(random_int(20, 100))),
-                ]);
-            }
-        }
-    }
-
-    /**
-     * Generates data for user
-     * @throws BaseException
-     * @throws ConfigException
-     * @throws DiException
-     * @throws ErrorException
-     * @throws HttpClientException
-     * @throws ReflectionException
-     */
-    private function generateUserData(): array
-    {
-        $userUuid = $this->faker->uuid();
-        $email = $this->faker->safeEmail();
-
-        create_user_directory($userUuid);
-
-        return [
-            'data' => [
-                'email' => $email,
-                'password' => self::DEFAULT_PASSWORD,
-                'firstname' => $this->faker->name(),
-                'lastname' => $this->faker->lastName(),
-                'uuid' => $userUuid,
-                'role' => Role::EDITOR,
-                'image' => '',
-            ],
-            'image' => [
-                'url' => $this->faker->gravatarUrl(),
-                'directory' => $userUuid,
-                'name' => $email,
-            ],
-        ];
-    }
-
-    /**
-     * Generates data for post
-     * @throws BaseException
-     * @throws ConfigException
-     * @throws DiException
-     * @throws ErrorException
-     * @throws HttpClientException
-     * @throws ReflectionException
-     */
-    private function generatePostData(array $user): array
-    {
-        $postUuid = $this->faker->uuid();
-        $title = textCleanUp($this->faker->realText(50));
-
-        return [
-            'data' => [
-                'title' => $title,
-                'description' => textCleanUp($this->faker->realText(1000)),
-                'user_uuid' => $user['uuid'],
-                'uuid' => $postUuid,
-                'image' => '',
-            ],
-            'image' => [
-                'url' => $this->faker->imageUrl(640, 480, true, 0),
-                'directory' => $user['uuid'],
-                'name' => $title,
-            ],
-        ];
-    }
-
-    /**
-     * Get random user for comment except post owner
-     */
-    private function getRandomUserExcept(array $users, string $excludeUuid): array
-    {
-        $candidates = array_filter($users, fn (array $u): bool => $u['uuid'] !== $excludeUuid);
-
-        $candidates = array_values($candidates);
-        return $candidates[array_rand($candidates)];
-    }
-
-    /**
      * Generates demo users and posts.
      * @param ProgressBar $progress
      * @param string $message
@@ -413,23 +280,41 @@ class DemoCommand extends CliCommand
     }
 
     /**
-     * Rebuilds the database
+     * Rebuilds the configured database: SleekDB has no migrations, the SQL databases have
      * @throws ExceptionInterface
      */
     private function rebuildDatabase(): void
     {
-        switch (db()->getConfigs()['driver']) {
-            case 'mysql':
-                $this->runCommandInternally(self::COMMANDS['migrate'], ['direction' => 'down']);
-                $this->runCommandInternally(self::COMMANDS['migrate'], ['direction' => 'up']);
-                break;
+        $ormClass = db()->getOrmClass();
 
-            case 'sleekdb':
-                $this->runCommandInternally(self::COMMANDS['comment_delete'], ['--yes' => true]);
-                $this->runCommandInternally(self::COMMANDS['post_delete'], ['--yes' => true]);
-                $this->runCommandInternally(self::COMMANDS['user_delete'], ['--yes' => true]);
-                break;
-        }
+        match ($ormClass) {
+            SleekDbal::class => $this->deleteAllData(),
+            IdiormDbal::class => $this->rerunMigrations(),
+            default => throw new RuntimeException('The database of `' . $ormClass . '` cannot be rebuilt'),
+        };
+    }
+
+    /**
+     * Empties the comments, posts and users
+     * @throws ExceptionInterface
+     */
+    private function deleteAllData(): void
+    {
+        $this->runCommandInternally(self::COMMANDS['comment_delete'], ['--yes' => true]);
+        $this->runCommandInternally(self::COMMANDS['post_delete'], ['--yes' => true]);
+        $this->runCommandInternally(self::COMMANDS['user_delete'], ['--yes' => true]);
+    }
+
+    /**
+     * Applies the migrations first, so a never-migrated database has its tables to roll back,
+     * then rolls them all back and applies them again
+     * @throws ExceptionInterface
+     */
+    private function rerunMigrations(): void
+    {
+        $this->runCommandInternally(self::COMMANDS['migrate'], ['direction' => 'up']);
+        $this->runCommandInternally(self::COMMANDS['migrate'], ['direction' => 'down', '--yes' => true]);
+        $this->runCommandInternally(self::COMMANDS['migrate'], ['direction' => 'up']);
     }
 
     /**
@@ -471,8 +356,11 @@ class DemoCommand extends CliCommand
      */
     private function runCommandInternally(string $commandName, array $arguments = []): void
     {
-        $command = $this->getApplication()->find($commandName);
-        $command->run(new ArrayInput($arguments), new NullOutput());
+        $output = new BufferedOutput();
+
+        if ($this->getApplication()->find($commandName)->run(new ArrayInput($arguments), $output) !== Command::SUCCESS) {
+            throw new RuntimeException(trim($output->fetch()) ?: 'The command `' . $commandName . '` failed');
+        }
     }
 
     /**
@@ -481,7 +369,14 @@ class DemoCommand extends CliCommand
     private function runCommandExternally(string $commandName, array $arguments = []): void
     {
         $command = $this->buildCommand($commandName, $arguments);
-        $this->runExternalProcess($command);
+
+        try {
+            $this->runExternalProcess($command);
+        } catch (ProcessFailedException $e) {
+            throw new RuntimeException(
+                trim((string) $e->getProcess()->getOutput()) ?: $e->getMessage()
+            );
+        }
     }
 
     /**

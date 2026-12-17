@@ -4,9 +4,11 @@ namespace Quantum\Tests\Unit\shared\Commands;
 
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Input\ArrayInput;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Application;
 use Shared\Commands\DemoCommand;
 use PHPUnit\Framework\TestCase;
+use Shared\DemoSteps\DemoStep;
 use RuntimeException;
 
 /**
@@ -15,13 +17,31 @@ use RuntimeException;
 class DemoCommandWithSteps extends DemoCommand
 {
     /**
-     * @var array<int, array{message: string, action: callable}>
+     * @var array<int, DemoStep>
      */
     public array $steps = [];
 
     protected function getSteps(): array
     {
         return $this->steps;
+    }
+}
+
+/**
+ * Records the steps the command would run, without running them
+ */
+class DemoCommandRecordingSteps extends DemoCommand
+{
+    /**
+     * @var array<int, string>
+     */
+    public array $messages = [];
+
+    protected function getSteps(): array
+    {
+        $this->messages = array_map(fn (DemoStep $step): string => $step->message(), parent::getSteps());
+
+        return [];
     }
 }
 
@@ -94,12 +114,9 @@ class DemoCommandTest extends TestCase
     {
         $command = new DemoCommandWithSteps();
         $command->steps = [
-            [
-                'message' => 'Failing step',
-                'action' => function (): void {
-                    throw new RuntimeException('step failed');
-                },
-            ],
+            new DemoStep('Failing step', function (): void {
+                throw new RuntimeException('step failed');
+            }),
         ];
 
         $output = new BufferedOutput();
@@ -119,6 +136,126 @@ class DemoCommandTest extends TestCase
         $output = $this->runCommand(new DemoCommandWithSteps(), ['--yes' => true]);
 
         $this->assertStringNotContainsString('softberg', $output);
+    }
+
+    public function testDefaultInstallsTheSingleAuthorWebDemo(): void
+    {
+        $command = new DemoCommandRecordingSteps();
+
+        $this->runCommand($command, ['--yes' => true]);
+
+        $this->assertSame(['Creating Web module from DemoWebSingle'], $this->platformSteps($command));
+    }
+
+    /**
+     * @param array<string, string> $options
+     * @param array<int, string> $expected
+     */
+    #[DataProvider('validChoicesProvider')]
+    public function testPlatformAndProfileChooseTheModules(array $options, array $expected): void
+    {
+        $command = new DemoCommandRecordingSteps();
+
+        $this->runCommand($command, ['--yes' => true] + $options);
+
+        $this->assertSame($expected, $this->platformSteps($command));
+    }
+
+    /**
+     * @return array<string, array{0: array<string, string>, 1: array<int, string>}>
+     */
+    public static function validChoicesProvider(): array
+    {
+        $api = ['Creating Api module from DemoApiSingle', 'Generating OpenAPI docs for Api'];
+        $web = ['Creating Web module from DemoWebSingle'];
+
+        return [
+            'web' => [['--platform' => 'web'], $web],
+            'api' => [['--platform' => 'api'], $api],
+            'web and api' => [['--platform' => 'web,api'], [...$api, ...$web]],
+            'api and web' => [['--platform' => 'api,web'], [...$api, ...$web]],
+            'spaces around names' => [['--platform' => ' web , api '], [...$api, ...$web]],
+            'single profile' => [['--profile' => 'single'], $web],
+            'multi profile' => [['--profile' => 'multi'], ['Creating Web module from DemoWebMulti']],
+            'web and api, multi' => [
+                ['--platform' => 'web,api', '--profile' => 'multi'],
+                ['Creating Api module from DemoApiMulti', 'Generating OpenAPI docs for Api', 'Creating Web module from DemoWebMulti'],
+            ],
+        ];
+    }
+
+    public function testSingleProfileRunsTheStepsOfTheSingleAuthorProfile(): void
+    {
+        $command = new DemoCommandRecordingSteps();
+
+        $this->runCommand($command, ['--yes' => true, '--profile' => 'single']);
+
+        $this->assertSame([
+            'Creating Web module from DemoWebSingle',
+            'Cleaning up uploads & rebuilding database',
+            'Generating users',
+            'Generating posts',
+            'Downloading images',
+        ], $command->messages);
+    }
+
+    public function testMultiProfileRunsTheStepsOfTheMultiAuthorProfile(): void
+    {
+        $command = new DemoCommandRecordingSteps();
+
+        $this->runCommand($command, ['--yes' => true, '--profile' => 'multi']);
+
+        $this->assertSame([
+            'Creating Web module from DemoWebMulti',
+            'Cleaning up uploads & rebuilding database',
+            'Generating users',
+            'Generating posts',
+            'Generating comments',
+            'Downloading images',
+        ], $command->messages);
+    }
+
+    /**
+     * @param array<string, string> $options
+     */
+    #[DataProvider('invalidChoicesProvider')]
+    public function testInvalidPlatformOrProfileStopsBeforeAnything(array $options, string $error): void
+    {
+        $command = new DemoCommandRecordingSteps();
+        $output = new BufferedOutput();
+
+        // Without --yes: the validation must come before the confirmation, which would cancel the command
+        $input = new ArrayInput(['command' => 'install:demo'] + $options);
+        $input->setInteractive(false);
+
+        $status = $this->application($command)->run($input, $output);
+        $text = $output->fetch();
+
+        $this->assertSame(1, $status);
+        $this->assertStringContainsString($error, $text);
+        $this->assertStringNotContainsString('Operation was canceled!', $text);
+        $this->assertSame([], $command->messages);
+    }
+
+    /**
+     * @return array<string, array{0: array<string, string>, 1: string}>
+     */
+    public static function invalidChoicesProvider(): array
+    {
+        return [
+            'empty platform' => [['--platform' => ''], 'No platform given: use web, api or web,api'],
+            'trailing comma' => [['--platform' => 'web,'], 'Empty platform name in `web,`'],
+            'leading comma' => [['--platform' => ',api'], 'Empty platform name in `,api`'],
+            'double comma' => [['--platform' => 'web,,api'], 'Empty platform name in `web,,api`'],
+            'unknown platform' => [['--platform' => 'mobile'], 'Unknown platform `mobile`: use web or api'],
+            'unknown platform in a list' => [['--platform' => 'web,mobile'], 'Unknown platform `mobile`: use web or api'],
+            'capitalized platform' => [['--platform' => 'Web'], 'Unknown platform `Web`: use web or api'],
+            'upper case platform' => [['--platform' => 'API'], 'Unknown platform `API`: use web or api'],
+            'repeated platform' => [['--platform' => 'web,web'], 'Platform `web` is listed twice'],
+            'empty profile' => [['--profile' => ''], 'Unknown profile ``: use single or multi'],
+            'capitalized profile' => [['--profile' => 'Multi'], 'Unknown profile `Multi`: use single or multi'],
+            'unknown profile' => [['--profile' => 'many'], 'Unknown profile `many`: use single or multi'],
+        ];
     }
 
     /**
@@ -142,6 +279,15 @@ class DemoCommandTest extends TestCase
         $this->application($command)->run($arrayInput, $output);
 
         return $output->fetch();
+    }
+
+    /**
+     * The platform steps of the recorded steps: the ones before the cleanup
+     * @return array<int, string>
+     */
+    private function platformSteps(DemoCommandRecordingSteps $command): array
+    {
+        return array_slice($command->messages, 0, (int) array_search('Cleaning up uploads & rebuilding database', $command->messages, true));
     }
 
     private function application(DemoCommand $command): Application

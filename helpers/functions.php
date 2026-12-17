@@ -60,7 +60,7 @@ function save_remote_image(string $imageUrl, string $userDirectory, string $imag
 {
     $fs = FileSystemFactory::get();
 
-    $imageName = slugify($imageName) . '.jpg';
+    $imageName = image_file_name($imageName);
 
     $httpClient = httpRequest($imageUrl)
         ->setMethod('GET')
@@ -74,6 +74,14 @@ function save_remote_image(string $imageUrl, string $userDirectory, string $imag
     );
 
     return $imageName;
+}
+
+/**
+ * The file name a remote image is saved under
+ */
+function image_file_name(string $name): string
+{
+    return slugify($name) . '.jpg';
 }
 
 /**
@@ -103,7 +111,7 @@ function save_remote_images(array $images): array
     foreach ($images as $index => $image) {
         /** @var CurlAdapterInterface $request */
         $request = $multiCurl->addGet($image['url']);
-        $imageNames[$index] = slugify($image['name']) . '.jpg';
+        $imageNames[$index] = image_file_name($image['name']);
         $jobs[$request->getId()] = [
             'directory' => $image['directory'],
             'name' => $imageNames[$index],

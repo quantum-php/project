@@ -47,9 +47,7 @@ function createModule(string $moduleName, string $template, bool $withAssets = f
 
     $moduleManager = new ModuleManager($moduleName, $template, 'yes', $withAssets);
 
-    $moduleManager->writeContents();
-
-    $moduleManager->addModuleConfig();
+    $moduleManager->create();
 
     $route = new Route(['GET'], 'dummy', null, null, function () {
     });
