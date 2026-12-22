@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-    <a href="https://github.com/quantum-php/framework/actions/workflows/php.yml" >
-        <img src="https://github.com/quantum-php/framework/actions/workflows/php.yml/badge.svg">
+    <a href="https://github.com/quantum-php/framework/actions/workflows/tests.yml" >
+        <img src="https://github.com/quantum-php/framework/actions/workflows/tests.yml/badge.svg">
     </a>
     <a href="https://codecov.io/gh/quantum-php/framework" >
         <img src="https://codecov.io/gh/quantum-php/framework/branch/master/graph/badge.svg"/>
